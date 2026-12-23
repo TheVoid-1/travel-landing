@@ -64,7 +64,7 @@ export function edge({ tear, x0 = 0, len, flipX = false, under = false, pad = 60
 }
 
 // Builds an RGBA sheet. fill is a colour [r,g,b] or a raw photo {data,width,height}.
-export function sheet({ W, H, fill, edges, k = 0.3, seed = 0, fadeTo = null }) {
+export async function sheet({ W, H, fill, edges, k = 0.3, seed = 0, fadeTo = null }) {
   const out = Buffer.alloc(W * H * 4), E = Object.entries(edges).map(([side, e]) => [side, edge({ ...e, len: side === 'top' || side === 'bottom' ? W : H })]);
   const o = { a: 1, w: 0, r: 0, g: 0, b: 0, t: 1, m: 0 }, colour = Array.isArray(fill);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -85,11 +85,16 @@ export function sheet({ W, H, fill, edges, k = 0.3, seed = 0, fadeTo = null }) {
     out[i] = clamp((R * G) * (1 - w) + r * w, 0, 255); out[i + 1] = clamp((Gg * G) * (1 - w) + g * w, 0, 255);
     out[i + 2] = clamp((B * G) * (1 - w) + b * w, 0, 255); out[i + 3] = a * 255;
   }
+  // Lint on the photographed backdrop is not part of the sheet: drop specks with no paper around them, keep attached fibres
+  const A = Buffer.alloc(W * H); for (let i = 0; i < A.length; i++) A[i] = out[i * 4 + 3];
+  const near = await sharp(A, { raw: { width: W, height: H, channels: 1 } }).blur(7).toColourspace('b-w').raw().toBuffer();
+  for (let i = 0; i < A.length; i++) if (A[i]) out[i * 4 + 3] = A[i] * smooth(0.07, 0.2, near[i] / 255);
   return { data: out, width: W, height: H };
 }
 
 // Contact shadow plus a wider soft one, baked under the sheet. grow adds room around it.
-export async function withShadow(s, { grow = {}, dy = 10, soft = 34, strength = 0.42 } = {}) {
+export async function withShadow(input, { grow = {}, dy = 10, soft = 34, strength = 0.42 } = {}) {
+  const s = await input;
   const { top = 0, right = 0, bottom = 0, left = 0 } = grow, W = s.width + left + right, H = s.height + top + bottom;
   const A = Buffer.alloc(s.width * s.height); for (let i = 0; i < A.length; i++) A[i] = s.data[i * 4 + 3];
   const ext = { top, right, bottom, left, extendWith: 'copy' }, blank = { top, right, bottom, left, background: { r: 0, g: 0, b: 0 } };
