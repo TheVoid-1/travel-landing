@@ -40,6 +40,10 @@ if (!still) {
   gsap.fromTo('.carry img', { yPercent: -6, scale: 1.12 }, { yPercent: 6, scale: 1.12, ease: 'none', scrollTrigger: { trigger: '.carry', start: 'top bottom', end: 'bottom top', scrub: true } });
 }
 
+// Section edges load as soon as the page is idle, so a jump never lands on a bare edge
+const edges = () => document.querySelectorAll('.torn img').forEach((i) => { i.fetchPriority = 'low'; i.loading = 'eager'; });
+if (document.readyState === 'complete') edges(); else addEventListener('load', edges);
+
 // Enquiry form: checked in the browser, sent nowhere
 const form = $('form'), done = $('.done'), send = $('button', form);
 send.disabled = false;
