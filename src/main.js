@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import { pick } from './pick.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const still = !document.documentElement.classList.contains('motion');
@@ -47,7 +48,8 @@ if (document.readyState === 'complete') edges(); else addEventListener('load', e
 // Enquiry form: checked in the browser, sent nowhere
 const form = $('form'), done = $('.done'), send = $('button', form);
 send.disabled = false;
-document.querySelectorAll('[data-place]').forEach((a) => a.addEventListener('click', () => { form.elements.place.value = a.dataset.place; check(form.elements.place, true); }));
+const control = new Map([...form.querySelectorAll('select')].map((s) => [s, pick(s)])), seen = (f) => control.get(f) ?? f; // what the visitor sees and focuses
+document.querySelectorAll('[data-place]').forEach((a) => a.addEventListener('click', () => { form.elements.place.value = a.dataset.place; form.elements.place.dispatchEvent(new Event('change')); check(form.elements.place, true); }));
 
 const messages = {
   place: () => 'Pick a route, or "Not sure yet".', month: () => 'Pick a month.',
@@ -56,26 +58,26 @@ const messages = {
 };
 function check(f, quiet) {
   if (!messages[f.name]) return true;
-  const ok = f.checkValidity() && f.value.trim() !== '' && (f.type !== 'email' || /\.[a-z]{2,}$/i.test(f.value.trim()));
+  const el = seen(f), ok = f.checkValidity() && f.value.trim() !== '' && (f.type !== 'email' || /\.[a-z]{2,}$/i.test(f.value.trim()));
   let e = $(`#${f.id}-err`);
-  if (ok) { e?.remove(); f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); } else if (!quiet) {
-    if (!e) { e = document.createElement('span'); e.className = 'err'; e.id = `${f.id}-err`; f.after(e); }
-    e.textContent = messages[f.name](f); f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', e.id);
+  if (ok) { e?.remove(); el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); } else if (!quiet) {
+    if (!e) { e = document.createElement('span'); e.className = 'err'; e.id = `${f.id}-err`; (el.closest('.pick') ?? el).after(e); }
+    e.textContent = messages[f.name](f); el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', e.id);
   }
   return ok;
 }
 const fields = [...form.elements].filter((f) => f.name);
-fields.forEach((f) => f.addEventListener('input', () => { if (f.hasAttribute('aria-invalid')) check(f); }));
+fields.forEach((f) => f.addEventListener('input', () => { if (seen(f).hasAttribute('aria-invalid')) check(f); }));
 form.addEventListener('submit', (ev) => {
   ev.preventDefault();
   const bad = fields.filter((f) => !check(f));
-  if (bad.length) return bad[0].focus();
+  if (bad.length) return seen(bad[0]).focus();
   const d = new FormData(form), n = +d.get('people'), where = d.get('place') === 'Not sure yet' ? 'a route to be decided' : d.get('place');
   const h = document.createElement('p'), p = document.createElement('p'), b = document.createElement('button');
   h.className = 'big'; h.textContent = 'That all checks out';
   p.textContent = `${where[0].toUpperCase() + where.slice(1)} in ${d.get('month')}, ${n === 1 ? 'one person' : `${n} people`}. Overcliff is invented, so this went nowhere and nobody will reply.`;
   b.className = 'btn'; b.type = 'button'; b.textContent = 'Change it';
-  b.addEventListener('click', () => { done.hidden = true; form.hidden = false; fields[0].focus(); });
+  b.addEventListener('click', () => { done.hidden = true; form.hidden = false; seen(fields[0]).focus(); });
   done.replaceChildren(h, p, b); form.hidden = true; done.hidden = false; done.focus();
   if (!still) ScrollTrigger.refresh();
 });
