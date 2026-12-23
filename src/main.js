@@ -8,7 +8,17 @@ const still = !document.documentElement.classList.contains('motion');
 
 if (!still) {
   gsap.registerPlugin(ScrollTrigger);
-  const lenis = new Lenis({ autoRaf: false, anchors: true });
+  const lenis = new Lenis({ autoRaf: false });
+  // In-page links: aim from the real scroll position (Lenis can be a frame behind a native jump) and take focus along
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]'), to = a && document.getElementById(a.hash.slice(1));
+    if (!to || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    const y = to === document.body ? 0 : to.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(to).scrollMarginTop) || 0);
+    lenis.scrollTo(y);
+    if (to !== document.body) to.focus({ preventScroll: true }); else document.querySelector('.mark').focus({ preventScroll: true });
+    history.pushState(null, '', a.hash);
+  });
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((t) => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
